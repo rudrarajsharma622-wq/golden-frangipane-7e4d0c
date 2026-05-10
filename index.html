@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StudyFlow - Pomodoro Timer</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0f0f23;
+            --bg-secondary: #1a1a2e;
+            --glass: rgba(255, 255, 255, 0.05);
+            --primary: #4f46e5;
+            --success: #10b981;
+            --accent: #06b6d4;
+            --text: #e2e8f0;
+            --text-muted: #94a3b8;
+            --glow: 0 0 20px rgba(79, 70, 229, 0.5);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
+            color: var(--text);
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Rain Effect */
+        #rainCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        /* Main Container */
+        .container {
+            position: relative;
+            z-index: 10;
+            max-width: 420px;
+            margin: 0 auto;
+            padding: 20px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 25px;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+        }
+
+        .logo {
+            font-size: 2.8rem;
+            background: linear-gradient(45deg, #4f46e5, #10b981);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+        }
+
+        .streak {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 12px 24px;
+            border-radius: 50px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+            animation: pulse-glow 2s infinite;
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: var(--glow); }
+            50% { box-shadow: 0 0 30px rgba(79, 70, 229, 0.8); }
+        }
+
+        /* Timer Card */
+        .timer-card {
+            background: var(--glass);
+            backdrop-filter: blur(25px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 24px;
+            padding: 35px 25px;
+            text-align: center;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.3);
+            transition: all 0.3s ease;
+        }
+
+        .timer-card.active {
+            box-shadow: 0 0 50px rgba(79, 70, 229, 0.4);
+            border-color: rgba(79, 70, 229, 0.3);
+        }
+
+        .timer-mode {
+            font-size: 1.1rem;
+            color: var(--accent);
+            margin-bottom: 15px;
+            font-weight: 500;
+        }
+
+        #timerDisplay {
+            font-size: 4.2rem;
+            font-weight: 300;
+            margin-bottom: 20px;
+            font-family: 'Courier New', monospace;
+            letter-spacing: 4px;
+            background: linear-gradient(45deg, #4f46e5, #10b981);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 30px rgba(79, 70, 229, 0.5);
+        }
+
+        .progress-bar {
+            height: 10px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 25px;
+        }
+
+        #progressFill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--success), var(--primary));
+            width: 0%;
+            border-radius: 10px;
+            transition: width 0.2s ease;
+        }
+
+        .timer-buttons {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            background: var(--glass);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: var(--text);
+            padding: 12px 20px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn:hover {
+            background: rgba(255,255,255,0.15);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+
+        .btn.active {
+            background: linear-gradient(45deg, var(--primary), #3730a3);
+            border-color: var(--primary);
+            box-shadow: var(--glow);
+        }
+
+        .btn-start {
+            background: linear-gradient(45deg, var(--success), #059669);
+            border-color: var(--success);
+            font-size: 1.1rem;
+            padding: 14px 28px;
+            min-width: 120px;
+        }
+
+        .btn-start:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 35px rgba(16, 185, 129, 0.4);
+        }
+
+        .btn-start.running {
+            background: linear-gradient(45deg, #ef4444, #dc2626);
+            border-color: #ef4444;
+        }
+
+        /* Stats */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            padding: 20px 15px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: var(--success);
+            margin-bottom: 5px;
+        }
+
+        /* Music Player */
+        .music-player {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            padding: 20px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .music-tracks {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 15px;
+            overflow-x: auto;
+            padding-bottom: 8px;
+        }
+
+        .track-btn {
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: var(--text-muted);
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            white-space: nowrap;
+            transition: all 0.3s ease;
+            flex-shrink: 0;
+        }
+
+        .track-btn.active,
+        .track-btn:hover {
+            background: var(--primary);
+            color: white;
+        }
+
+        .music-control {
+            width: 100%;
+            justify-content: center;
+        }
+
+        /* Notification */
+        #notification {
+            position: fixed;
+            top: 30px;
+            right: -400px;
+            background: linear-gradient(45deg, var(--success), #059669);
+            color: white;
+            padding: 16px 24px;
+            border-radius: 16px;
+            box-shadow: 0 20px 40px rgba(16, 185, 129, 0.4);
+            font-weight: 500;
+            transition: right 0.4s ease;
+            z-index: 1000;
+            backdrop-filter: blur(20px);
+        }
+
+        #notification.show {
+            right: 30px;
+        }
+
+        /* Mobile */
+        @media (max-width: 480px) {
+            .container { padding: 15px; }
+            #timerDisplay { font-size: 3.2rem; letter-spacing: 2px; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="rainCanvas"></canvas>
+
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <div class="logo">
+                <i class="fas fa-brain"></i> StudyFlow
+            </div>
+            <div class="streak" id="streakDisplay">
+                <i class="fas fa-fire"></i>
+                <span id="streakCount">3</span> Day Streak
+            </div>
+        </div>
+
+        <!-- Timer -->
+        <div class="timer-card" id="timerCard">
+            <div class="timer-mode" id="timerMode">Focus Session</div>
+            <div id="timerDisplay">25:00</div>
+            <div class="progress-bar">
+                <div id="progressFill"></div>
+            </div>
+            <div class="timer-buttons">
+                <button class="btn active" data-duration="25">
+                    <i class="fas fa-book"></i> 25m
+                </button>
+                <button class="btn" data-duration="5">
+                    <i class="fas fa-coffee"></i> 5m
+                </button>
+                <button class="btn" data-duration="10">
+                    <i class="fas fa-clock"></i> 10m
+                </button>
+            </div>
+            <div style="margin-top: 20px;">
+                <button class="btn btn-start" id="startBtn">
+                    <i class="fas fa-play"></i> Start
+                </button>
+            </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-value" id="todaySessions">0</div>
+                <div>Sessions</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="totalTime">0h</div>
+                <div>Time</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="bestStreak">7</div>
+                <div>Best</div>
+            </div>
+        </div>
+
+        <!-- Music -->
+        <div class="music-player">
+            <div class="music-tracks">
+                <button class="track-btn active" data-track="0">Rain</button>
+                <button class="track-btn" data-track="1">Forest</button>
+                <button class="track-btn" data-track="2">Waves</button>
+                <button class="track-btn" data-track="3">Lofi</button>
+            </div>
+            <div class="timer-buttons">
+                <button class="btn music-control" id="musicBtn">
+                    <i class="fas fa-music"></i> 
+                    <span id="musicText">Play Music</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification -->
+    <div id="notification"></div>
+
+    <script>
+        // Global State
+        let timerInterval = null;
+        let secondsLeft = 25 * 60;
+        let isRunning = false;
+        let currentDuration = 25;
+        let audioContext = null;
+        let musicGainNode = null;
+        let streak = 0;
+        let stats = { sessionsToday: 0, totalMinutes: 0, bestStreak: 0 };
+
+        // DOM Elements
+        const timerDisplay = document.getElementById('timerDisplay');
+        const timerMode = document.getElementById('timerMode');
+        const progressFill = document.getElementById('progressFill');
+        const startBtn = document.getElementById('startBtn');
+        const timerCard = document.getElementById('timerCard');
+        const musicBtn = document.getElementById('musicBtn');
+        const musicText = document.getElementById('musicText');
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            initRain();
+            loadData();
+            updateDisplay();
+            updateStats();
+            bindEvents();
+            requestAnimationFrame(drawRain);
+        });
+
+        // 🎵 MUSIC SYSTEM - FIXED
+        function initMusic() {
+            if (audioContext) return;
+            
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            musicGainNode = audioContext.createGain();
+            musicGainNode.connect(audioContext.destination);
+            musicGainNode.gain.value = 0.15;
+        }
+
+        function playAmbientMusic(track = 0) {
+            initMusic();
+            
+            // Stop existing sources
+            if (audioContext) {
+                audioContext.suspend();
+                audioContext.resume();
+            }
+
+            const frequencies = [
+                [110, 130, 146], // Rain - low pad
+                [165, 196, 220], // Forest - mid pad  
+                [123, 147, 165], // Waves - deep pad
+                [196, 220, 247]  // Lofi - warm pad
+            ];
+
+            const osc1 = audioContext.createOscillator();
+            const osc2 = audioContext.createOscillator();
+            
+            osc1.type = 'sine';
+            osc2.type = 'sine';
+            
+            osc1.frequency.value = frequencies[track][0];
+            osc2.frequency.value = frequencies[track][1];
+            
+            const gain1 = audioContext.createGain();
+            const gain2 = audioContext.createGain();
+            
+            gain1.gain.value = 0.08;
+            gain2.gain.value = 0.06;
+            
+            osc1.connect(gain1).connect(musicGainNode);
+            osc2.connect(gain2).connect(musicGainNode);
+            
+            osc1.start();
+            osc2.start();
+        }
+
+        function toggleMusic() {
+            if (!audioContext || audioContext.state === 'suspended') {
+                initMusic();
+                playAmbientMusic(0);
+                musicText.textContent = 'Music On';
+                musicBtn.style.background = 'linear-gradient(45deg, #10b981, #059669)';
+            } else {
+                audioContext.suspend();
+                musicText.textContent = 'Music Off';
+                musicBtn.style.background = 'var(--glass)';
+            }
+        }
+
+        // ⏰ TIMER SYSTEM - COMPLETELY FIXED
+        function updateDisplay() {
+            const mins = Math.floor(secondsLeft / 60);
+            const secs = secondsLeft % 60;
+            timerDisplay.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+            
+            const totalSeconds = currentDuration * 60;
+            const progress = ((totalSeconds - secondsLeft) / totalSeconds) * 100;
+            progressFill.style.width = `${progress}%`;
+        }
+
+        function startTimer() {
+            if (isRunning) return;
+            
+            isRunning = true;
+            startBtn.classList.add('running');
+            startBtn.innerHTML = '<i class="fas fa-pause"></i> Pause';
+            timerCard.classList.add('active');
+            
+            timerInterval = setInterval(() => {
+                secondsLeft--;
+                updateDisplay();
+                
+                if (secondsLeft <= 0) {
+                    stopTimer();
+                    sessionComplete();
+                }
+            }, 1000);
+        }
+
+        function stopTimer() {
+            isRunning = false;
+            clearInterval(timerInterval);
+            startBtn.classList.remove('running');
+            startBtn.innerHTML = '<i class="fas fa-play"></i> Start';
+            timerCard.classList.remove('active');
+        }
+
+        function resetTimer(duration) {
+            stopTimer();
+            currentDuration = parseInt(duration);
+            secondsLeft = currentDuration * 60;
+            updateDisplay();
+            updateModeText();
+        }
+
+        function updateModeText() {
+            const modes = {
+                25: 'Focus Session',
+                5: 'Short Break', 
+                10: 'Long Break'
+            };
+            timerMode.textContent = modes[currentDuration] || 'Focus Session';
+        }
+
+        function sessionComplete() {
+            stats.sessionsToday++;
+            stats.totalMinutes += currentDuration;
+            streak++;
+            saveData();
+            updateStats();
+            
+            showNotification('🎉 Session Complete! Great work!');
+            
+            // Auto-switch to break
+            if (currentDuration === 25) {
+                setTimeout(() => {
+                    document.querySelector('button[data-duration="5"]').click();
+                }, 1500);
+            }
+        }
+
+        // 🌧️ RAIN ANIMATION
+        let rainDrops = [];
+        function initRain() {
+            const canvas = document.getElementById('rainCanvas');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function drawRain() {
+            const canvas = document.getElementById('rainCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Update drops
+            rainDrops = rainDrops.filter(drop => {
+                drop.y += drop.speed;
+                drop.x += Math.sin(drop.y * 0.01) * 0.5;
+                return drop.y < canvas.height;
+            });
+            
+            // Add new drops
+            if (Math.random() < 0.3) {
+                rainDrops.push({
+                    x: Math.random() * canvas.width,
+                    y: 0,
+                    speed: 3 + Math.random() * 3,
+                    length: 10 + Math.random() * 10
+                });
+            }
+            
+            // Draw drops
+            ctx.strokeStyle = 'rgba(102, 165, 250, 0.6)';
+            ctx.lineWidth = 1.5;
+            
+            rainDrops.forEach(drop => {
+                ctx.beginPath();
+                ctx.moveTo(drop.x, drop.y);
+                ctx.lineTo(drop.x - 2, drop.y + drop.length);
+                ctx.stroke();
+            });
+            
+            requestAnimationFrame(drawRain);
+        }
+
+        // 📊 STATS
+        function updateStats() {
+            document.getElementById('todaySessions').textContent = stats.sessionsToday;
+            document.getElementById('totalTime').textContent = Math.floor(stats.totalMinutes / 60) + 'h';
+            document.getElementById('bestStreak').textContent = Math.max(streak, stats.bestStreak);
+            document.getElementById('streakCount').textContent = streak;
+        }
+
+        // 💾 DATA PERSISTENCE
+        function saveData() {
+            const data = {
+                stats,
+                streak,
+                lastDate: new Date().toDateString()
+            };
+            localStorage.setItem('studyflow_v2', JSON.stringify(data));
+        }
+
+        function loadData() {
+            const data = localStorage.getItem('studyflow_v2');
+            if (data) {
+                const parsed = JSON.parse(data);
+                stats = parsed.stats || stats;
+                const today = new Date().toDateString();
+                if (parsed.lastDate === today) {
+                    streak = parsed.streak || 0;
+                } else {
+                    stats.sessionsToday = 0;
+                }
+                stats.bestStreak = Math.max(stats.bestStreak, streak);
+            }
+        }
+
+        // 🔔 NOTIFICATIONS
+        function showNotification(msg) {
+            const notif = document.getElementById('notification');
+            notif.textContent = msg;
+            notif.classList.add('show');
+            setTimeout(() => notif.classList.remove('show'), 3500);
+        }
+
+        // 🎯 EVENT BINDING
+        function bindEvents() {
+            // Timer duration buttons
+            document.querySelectorAll('.btn[data-duration]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.btn[data-duration]').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    resetTimer(btn.dataset.duration);
+                });
+            });
+
+            // Start button
+            startBtn.addEventListener('click', () => {
+                if (isRunning) stopTimer();
+                else startTimer();
+            });
+
+            // Music button
+            musicBtn.addEventListener('click', toggleMusic);
+
+            // Track buttons
+            document.querySelectorAll('.track-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.track-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    playAmbientMusic(parseInt(btn.dataset.track));
+                });
+            });
+
+            // Keyboard shortcuts
+            document.addEventListener('keydown', (e) => {
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                    startBtn.click();
+                }
+                if (e.code === 'KeyR') {
+                    document.querySelector('.btn.active').click();
+                }
+            });
+
+            // First click for audio
+            document.addEventListener('click', function firstClick() {
+                if (audioContext && audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+                document.removeEventListener('click', firstClick);
+            }, { once: true });
+        }
+
+        // Resize handler
+        window.addEventListener('resize', () => {
+            const canvas = document.getElementById('rainCanvas');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+    </script>
+</body>
+</html>
